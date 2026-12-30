@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>迅阅 · 大文本查看器</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="app" class="app no-doc">
+
+  <!-- ======================= 标题栏 ======================= -->
+  <header id="titlebar">
+    <button id="brandHome" class="brand" type="button" title="回到首页（保留已打开的页签）" aria-label="回到首页">
+      <span class="brand-logo" aria-hidden="true">
+        <svg width="26" height="26" viewBox="0 0 32 32" fill="none">
+          <defs>
+            <linearGradient id="lgBrand" x1="3" y1="3" x2="29" y2="29" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#5FF2D0"/><stop offset="0.55" stop-color="#38BDF8"/><stop offset="1" stop-color="#6366F1"/>
+            </linearGradient>
+          </defs>
+          <rect x="2" y="2" width="28" height="28" rx="8" fill="url(#lgBrand)"/>
+          <path d="M16.6 6.5 9.2 17.2h5.4l-1 8.3 7.6-11.1h-5.5l.9-7.9Z" fill="#07131A"/>
+          <path d="M7.2 23.8h4.1M20.7 8.2h4.1" stroke="#07131A" stroke-width="1.8" stroke-linecap="round" opacity=".55"/>
+        </svg>
+      </span>
+      <span class="brand-text">
+        <span class="brand-name">迅阅</span>
+        <span class="brand-sub">大文本 · JSON 查看器</span>
+      </span>
+    </button>
+
+    <div class="tabstrip" id="tabstrip"></div>
+
+    <div class="titlebar-actions">
+      <button id="btnOpenTop" class="icon-btn" title="打开文件 (Ctrl+O)"><span data-icon="folder" data-size="17"></span></button>
+      <div class="win-controls">
+        <button id="winMin" class="win-btn" title="最小化"><span data-icon="minus" data-size="15"></span></button>
+        <button id="winMax" class="win-btn" title="最大化"><span data-icon="square" data-size="13"></span></button>
+        <button id="winClose" class="win-btn win-close" title="关闭"><span data-icon="x" data-size="15"></span></button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ======================= 工具栏 ======================= -->
+  <div id="toolbar">
+    <div class="tb-group tb-left">
+      <button id="btnOpen" class="tb-btn" title="打开文件 (Ctrl+O)">
+        <span data-icon="folder" data-size="16"></span><span class="btn-label">打开</span>
+      </button>
+      <div class="seg" id="viewSeg" role="group" aria-label="视图切换">
+        <button id="btnViewRaw" class="seg-btn active" title="原文视图">原文</button>
+        <button id="btnViewPretty" class="seg-btn" title="格式化 JSON 视图">格式化</button>
+      </div>
+      <button id="btnExport" class="tb-btn hidden" title="导出格式化后的 JSON 文件">
+        <span data-icon="download" data-size="15"></span><span class="btn-label">导出</span>
+      </button>
+      <div class="tb-sep"></div>
+      <div class="enc-wrap">
+        <span id="encPill" class="enc-pill" title="检测到的文件编码">—</span>
+        <select id="encSelect" class="tb-select" title="解码方式（切换后将重新建立索引）"></select>
+      </div>
+      <div class="jump-wrap" title="跳转到指定行 (Ctrl+G)">
+        <span class="jump-ic">#</span>
+        <input id="jumpInput" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="跳转行">
+      </div>
+    </div>
+
+    <div class="tb-group tb-right">
+      <div class="search-box" id="searchBox">
+        <span class="search-ic" data-icon="search" data-size="15"></span>
+        <input id="searchInput" type="text" spellcheck="false" autocomplete="off" placeholder="搜索文本，Enter 查找下一个">
+        <button id="searchClear" class="sb-clear hidden" title="清空搜索">×</button>
+        <div class="search-opts">
+          <button id="optCase" class="opt-btn" title="区分大小写">Aa</button>
+          <button id="optWord" class="opt-btn" title="整词匹配（英文 / 数字 / 下划线）">W</button>
+          <button id="optRegex" class="opt-btn" title="正则表达式（JavaScript 语法）">.*</button>
+        </div>
+      </div>
+      <button id="btnSearch" class="tb-btn accent" title="开始搜索 (Enter)">搜索</button>
+      <button id="btnResults" class="tb-icon" title="搜索结果面板"><span data-icon="list" data-size="17"></span></button>
+      <button id="btnJsonTree" class="tb-icon" title="JSON 结构树"><span data-icon="braces" data-size="17"></span></button>
+    </div>
+  </div>
+
+  <!-- ======================= 主区域 ======================= -->
+  <main id="main">
+    <section id="workspace">
+
+      <!-- 文本查看器 -->
+      <div id="viewer" class="viewer hidden">
+        <div class="gutter" id="viewerGutter"><div class="gutter-inner" id="gutterInner"></div></div>
+        <div class="text-area" id="viewerText">
+          <div class="rows" id="viewerRows"></div>
+          <div id="viewerLoading" class="viewer-loading hidden"><span class="spinner"></span><span>正在读取…</span></div>
+        </div>
+        <div class="vscroll" id="vscroll"><div class="vthumb" id="vthumb"></div></div>
+        <div class="hscroll" id="hscroll"><div class="hthumb" id="hthumb"></div></div>
+        <div class="viewer-corner"></div>
+      </div>
+
+      <!-- 欢迎页 -->
+      <section id="welcome" class="welcome">
+        <div class="welcome-inner">
+          <div class="hero">
+            <div class="hero-left">
+              <div class="eyebrow"><span class="pulse-dot"></span>WINDOWS 桌面端 · 本地只读 · 文件零上传</div>
+              <h1>打开 GB 级大文件，<br><span class="grad">像打开小文件一样快。</span></h1>
+              <p class="hero-desc">稀疏行索引 + 可见区域按需解码 + 独立线程分块检索：512 MB 中文日志索引约 0.2 秒、搜索约 0.3 秒。自动识别 JSON、XML、HTML、CSV、日志与未知格式——JSON 自动格式化，XML 标签排版，未知或超长行自动分行，中文编码不乱码。</p>
+              <div class="hero-cta">
+                <button id="btnWelcomeOpen" class="cta-primary"><span data-icon="folder" data-size="18"></span>打开文件<span class="kbd-inline">Ctrl O</span></button>
+                <button id="btnWelcomeHelp" class="cta-ghost"><span data-icon="help" data-size="16"></span>快捷键</button>
+              </div>
+              <div class="hero-stats">
+                <div class="stat">
+                  <div class="stat-num">0.2<span>s</span></div>
+                  <div class="stat-label">512 MB 中文日志<br>建立行索引</div>
+                </div>
+                <div class="stat">
+                  <div class="stat-num">1<span>ms</span></div>
+                  <div class="stat-label">任意位置<br>随机翻页</div>
+                </div>
+                <div class="stat">
+                  <div class="stat-num">100<span>%</span></div>
+                  <div class="stat-label">本地处理<br>文件不上传</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="hero-right">
+              <div class="drop-card" id="welcomeDrop">
+                <div class="drop-glow"></div>
+                <div class="drop-icon"><span data-icon="uploadCloud" data-size="34"></span></div>
+                <div class="drop-title">拖入文件，即刻打开</div>
+                <div class="drop-sub">支持拖入多个文件；自动判断格式，未知格式也会自动分行</div>
+                <div class="fmt-chips"><span>JSON</span><span>JSONL</span><span>XML</span><span>HTML</span><span>CSV</span><span>TSV</span><span>YAML</span><span>INI</span><span>MD</span><span>SQL</span><span>LOG</span><span>代码</span><span>任意文本</span></div>
+                <div class="drop-divider"></div>
+                <div class="how-list">
+                  <div class="how-item">
+                    <span class="how-ico"><span data-icon="layers" data-size="15"></span></span>
+                    <div><b>稀疏行索引</b><span>每 256 行记录一个检查点，数千万行也只占几 MB 内存</span></div>
+                  </div>
+                  <div class="how-item">
+                    <span class="how-ico"><span data-icon="zap" data-size="15"></span></span>
+                    <div><b>原生字节级检索</b><span>UTF-8 / GBK 中文直接按字节匹配，跳过整文件解码</span></div>
+                  </div>
+                  <div class="how-item">
+                    <span class="how-ico"><span data-icon="braces" data-size="15"></span></span>
+                    <div><b>格式自动识别 · 自动排版</b><span>JSON 自动格式化并生成结构树；XML/HTML 标签排版；未知格式与超长行自动分行</span></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="recent-section" id="recentSection">
+            <div class="recent-head">
+              <h2><span data-icon="clock" data-size="15"></span>最近打开</h2>
+              <button id="btnClearRecent" class="link-btn">清除记录</button>
+            </div>
+            <div class="recent-grid" id="recentGrid"></div>
+            <div class="recent-empty" id="recentEmpty">还没有打开过文件。拖入一个文件，或者点击「打开文件」开始。</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 拖拽遮罩 -->
+      <div id="dropOverlay" class="drop-overlay hidden">
+        <div class="drop-overlay-card">
+          <div class="drop-overlay-icon"><span data-icon="uploadCloud" data-size="42"></span></div>
+          <div class="drop-overlay-title">松开鼠标，打开文件</div>
+          <div class="drop-overlay-sub">文件只会在本机读取，不会上传到任何地方</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 右侧面板 -->
+    <aside id="sidePanel" class="side-panel hidden">
+      <div class="side-tabs">
+        <button class="side-tab" data-tab="search" id="tabSearchBtn"><span data-icon="search" data-size="14"></span><span>搜索结果</span><span class="tab-badge hidden" id="searchBadge">0</span></button>
+        <button class="side-tab" data-tab="json" id="tabJsonBtn"><span data-icon="braces" data-size="14"></span><span>JSON 结构</span></button>
+        <div class="side-tabs-spacer"></div>
+        <button class="icon-btn panel-close" id="btnPanelClose" title="收起侧栏"><span data-icon="x" data-size="14"></span></button>
+      </div>
+      <div class="side-body">
+        <section id="searchPanel" class="panel-view"></section>
+        <section id="jsonPanel" class="panel-view hidden"></section>
+      </div>
+    </aside>
+  </main>
+
+  <!-- ======================= 状态栏 ======================= -->
+  <footer id="statusbar">
+    <div class="sb-left" id="statusLeft">
+      <span class="sb-item">就绪</span>
+      <span class="sb-item muted">只读模式 · 不会修改原文件</span>
+    </div>
+    <div class="sb-right">
+      <button id="btnReveal" class="sb-btn" title="在资源管理器中显示"><span data-icon="external" data-size="13"></span><span>所在位置</span></button>
+      <span class="sb-sep"></span>
+      <button id="btnFontDown" class="sb-btn sb-font-btn" title="减小字号 (Ctrl+-)">A−</button>
+      <span id="fontLabel" class="sb-font-num" title="当前字号">13</span>
+      <button id="btnFontUp" class="sb-btn sb-font-btn" title="增大字号 (Ctrl+=)">A+</button>
+      <span class="sb-sep"></span>
+      <button id="btnHelp" class="sb-btn" title="快捷键 (F1)"><span data-icon="help" data-size="14"></span></button>
+    </div>
+  </footer>
+
+  <!-- ======================= 加载遮罩 ======================= -->
+  <div id="loadingOverlay" class="overlay hidden">
+    <div class="overlay-card loading-card">
+      <div class="loader-logo">
+        <svg width="44" height="44" viewBox="0 0 32 32" fill="none">
+          <rect x="2" y="2" width="28" height="28" rx="8" fill="url(#lgBrand2)"/>
+          <path d="M16.6 6.5 9.2 17.2h5.4l-1 8.3 7.6-11.1h-5.5l.9-7.9Z" fill="#07131A"/>
+          <defs><linearGradient id="lgBrand2" x1="3" y1="3" x2="29" y2="29" gradientUnits="userSpaceOnUse"><stop stop-color="#5FF2D0"/><stop offset="0.55" stop-color="#38BDF8"/><stop offset="1" stop-color="#6366F1"/></linearGradient></defs>
+        </svg>
+      </div>
+      <div class="loading-title" id="loadingTitle">正在打开文件…</div>
+      <div class="loading-sub" id="loadingSub">准备中</div>
+      <div class="loading-bar"><div class="loading-bar-fill" id="loadingBar"></div></div>
+      <div class="loading-pct" id="loadingPct">0%</div>
+    </div>
+  </div>
+
+  <!-- ======================= 快捷键帮助 ======================= -->
+  <div id="helpOverlay" class="overlay hidden">
+    <div class="overlay-card help-card">
+      <div class="help-head">
+        <div>
+          <div class="help-title">快捷键与使用技巧</div>
+          <div class="help-sub">所有操作均可只用键盘完成</div>
+        </div>
+        <button id="btnHelpClose" class="icon-btn" title="关闭"><span data-icon="x" data-size="16"></span></button>
+      </div>
+      <div class="help-grid">
+        <div class="help-col">
+          <div class="help-group-title">文件与标签</div>
+          <div class="help-row"><span>打开文件</span><kbd>Ctrl</kbd><kbd>O</kbd></div>
+          <div class="help-row"><span>关闭当前标签</span><kbd>Ctrl</kbd><kbd>W</kbd></div>
+          <div class="help-row"><span>切换标签</span><kbd>Ctrl</kbd><kbd>Tab</kbd></div>
+          <div class="help-row"><span>回到首页（保留页签）</span><span class="help-desc">点击左上角「迅阅」</span></div>
+          <div class="help-row"><span>移动 / 最大化窗口</span><span class="help-desc">拖动标题栏或工具栏空白处；双击最大化</span></div>
+          <div class="help-group-title">搜索</div>
+          <div class="help-row"><span>聚焦搜索框</span><kbd>Ctrl</kbd><kbd>F</kbd></div>
+          <div class="help-row"><span>搜索 / 下一个命中</span><kbd>Enter</kbd></div>
+          <div class="help-row"><span>上一个命中</span><kbd>Shift</kbd><kbd>Enter</kbd></div>
+          <div class="help-row"><span>下一个 / 上一个命中</span><kbd>F3</kbd><span class="help-or">/</span><kbd>Shift</kbd><kbd>F3</kbd></div>
+          <div class="help-row"><span>正则搜索</span><span class="help-desc">点击搜索框中的 <b>.*</b> 按钮</span></div>
+        </div>
+        <div class="help-col">
+          <div class="help-group-title">浏览</div>
+          <div class="help-row"><span>翻页 / 逐行滚动</span><kbd>PgUp</kbd><kbd>PgDn</kbd><kbd>↑</kbd><kbd>↓</kbd></div>
+          <div class="help-row"><span>跳到开头 / 结尾</span><kbd>Home</kbd><kbd>End</kbd></div>
+          <div class="help-row"><span>左右滚动</span><kbd>←</kbd><kbd>→</kbd><span class="help-or">/</span><kbd>Shift</kbd><kbd>滚轮</kbd></div>
+          <div class="help-row"><span>跳转到指定行</span><kbd>Ctrl</kbd><kbd>G</kbd></div>
+          <div class="help-row"><span>放大 / 缩小 / 重置字号</span><kbd>Ctrl</kbd><kbd>+</kbd><kbd>−</kbd><kbd>0</kbd></div>
+          <div class="help-group-title">JSON 与编码</div>
+          <div class="help-row"><span>切换到格式化 / 自动分行</span><span class="help-desc">点击工具栏 <b>格式化</b> / <b>自动分行</b></span></div>
+          <div class="help-row"><span>查看 JSON 结构树</span><span class="help-desc">点击工具栏 <b>{ }</b> 按钮</span></div>
+          <div class="help-row"><span>修正乱码</span><span class="help-desc">在工具栏下拉框中手动选择编码</span></div>
+          <div class="help-row"><span>聚焦文本区</span><kbd>Esc</kbd></div>
+        </div>
+      </div>
+      <div class="help-tip"><span data-icon="info" data-size="15"></span>提示：超长行（如压缩后的单行 JSON）在原文视图中仅显示前 12 KB；通过搜索定位到行内目标时，会自动展示命中附近的上下文。</div>
+    </div>
+  </div>
+
+  <div id="toasts" class="toasts"></div>
+</div>
+
+<script src="js/icons.js"></script>
+<script src="js/viewer.js"></script>
+<script src="js/panels.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

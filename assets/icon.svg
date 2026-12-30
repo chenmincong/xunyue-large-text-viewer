@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="70" y1="46" x2="446" y2="470" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#63F5D2"/>
+      <stop offset="0.52" stop-color="#38BDF8"/>
+      <stop offset="1" stop-color="#6366F1"/>
+    </linearGradient>
+    <linearGradient id="shine" x1="256" y1="32" x2="256" y2="480" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFFFFF" stop-opacity="0.28"/>
+      <stop offset="0.45" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="shadow" x="0" y="0" width="512" height="512" filterUnits="userSpaceOnUse">
+      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#000000" flood-opacity="0.35"/>
+    </filter>
+  </defs>
+  <g filter="url(#shadow)">
+    <rect x="32" y="32" width="448" height="448" rx="122" fill="url(#bg)"/>
+    <rect x="32" y="32" width="448" height="448" rx="122" fill="url(#shine)"/>
+    <rect x="34" y="34" width="444" height="444" rx="120" stroke="#FFFFFF" stroke-opacity="0.34" stroke-width="4"/>
+  </g>
+  <path d="M265.6 104 147.2 275.2h86.4L217.6 408l121.6-177.6h-88L265.6 104Z" fill="#06131B"/>
+  <path d="M115.2 380.8h65.6M331.2 131.2h64" stroke="#06131B" stroke-width="28" stroke-linecap="round" opacity="0.5"/>
+</svg>

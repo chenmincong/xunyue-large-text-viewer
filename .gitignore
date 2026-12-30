@@ -1,0 +1,24 @@
+# 依赖与构建产物（体积大，不纳入仓库）
+node_modules/
+dist/
+.build/
+
+# 测试数据（可由 scripts/gen-test-data.js 重新生成，512MB 日志等）
+test-data/
+
+# WorkBuddy 本地项目记忆/临时文件
+.workbuddy/
+
+# 测试运行产生的临时目录
+tests/.userdata-*/
+tests/.portable-*/
+tests/.ziptest/
+tests/.session-files/
+tests/.lazy-files/
+tests/.pcache-time/
+tests/.pud-time/
+
+# 日志与系统文件
+*.log
+Thumbs.db
+.DS_Store
