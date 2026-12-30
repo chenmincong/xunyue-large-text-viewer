@@ -9,7 +9,7 @@ const path = require('path');
 const fs = require('fs');
 
 const ROOT = path.join(__dirname, '..');
-const EXE = path.join(ROOT, 'dist', 'XunYue-LargeText-Viewer-1.2.0-portable.exe');
+const EXE = path.join(ROOT, 'dist', 'XunYue-LargeText-Viewer-1.3.0-portable.exe');
 const DATA = path.join(ROOT, 'test-data');
 const CACHE = path.join(ROOT, 'tests', '.portable-cache');
 const UD = path.join(ROOT, 'tests', '.userdata-portable');
@@ -28,7 +28,7 @@ function cleanEnv() {
 
 function killAll() {
   try { execFileSync('taskkill', ['/IM', '迅阅.exe', '/F'], { stdio: 'ignore' }); } catch (_) { /* ignore */ }
-  try { execFileSync('taskkill', ['/IM', 'XunYue-LargeText-Viewer-1.2.0-portable.exe', '/F'], { stdio: 'ignore' }); } catch (_) { /* ignore */ }
+  try { execFileSync('taskkill', ['/IM', 'XunYue-LargeText-Viewer-1.3.0-portable.exe', '/F'], { stdio: 'ignore' }); } catch (_) { /* ignore */ }
 }
 
 async function launchAndRead(label, filePath, port) {
@@ -88,8 +88,8 @@ async function launchAndRead(label, filePath, port) {
   const oldDir = path.join(CACHE, 'app-0.0.1');
   fs.mkdirSync(oldDir, { recursive: true });
   fs.writeFileSync(path.join(oldDir, 'old.txt'), 'old');
-  const cacheRoot = path.join(CACHE, 'app-1.2.0');
-  const marker = path.join(CACHE, 'app-1.2.0.ok');
+  const cacheRoot = path.join(CACHE, 'app-1.3.0');
+  const marker = path.join(CACHE, 'app-1.3.0.ok');
 
   console.log('== 首次运行：解压到本地缓存 ==');
   const first = await launchAndRead('首次启动（含解压）', testFile, PORT);

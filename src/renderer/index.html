@@ -34,6 +34,7 @@
     <div class="tabstrip" id="tabstrip"></div>
 
     <div class="titlebar-actions">
+      <button id="btnNewTop" class="icon-btn" title="新建空白文本 (Ctrl+N)"><span data-icon="filePlus" data-size="17"></span></button>
       <button id="btnOpenTop" class="icon-btn" title="打开文件 (Ctrl+O)"><span data-icon="folder" data-size="17"></span></button>
       <div class="win-controls">
         <button id="winMin" class="win-btn" title="最小化"><span data-icon="minus" data-size="15"></span></button>
@@ -53,6 +54,12 @@
         <button id="btnViewRaw" class="seg-btn active" title="原文视图">原文</button>
         <button id="btnViewPretty" class="seg-btn" title="格式化 JSON 视图">格式化</button>
       </div>
+      <button id="btnEdit" class="tb-btn" title="编辑当前文件 (Ctrl+E)；编辑中点击完成并自动暂存草稿" disabled>
+        <span data-icon="edit" data-size="15"></span><span class="btn-label" id="btnEditLabel">编辑</span>
+      </button>
+      <button id="btnSave" class="tb-btn hidden" title="保存到原文件 (Ctrl+S)">
+        <span data-icon="save" data-size="15"></span><span class="btn-label">保存</span>
+      </button>
       <button id="btnExport" class="tb-btn hidden" title="导出格式化后的 JSON 文件">
         <span data-icon="download" data-size="15"></span><span class="btn-label">导出</span>
       </button>
@@ -84,6 +91,25 @@
     </div>
   </div>
 
+  <!-- ======================= 编辑栏 ======================= -->
+  <div id="editBar" class="edit-bar hidden">
+    <div class="eb-left">
+      <span class="eb-dot" id="editDot"></span>
+      <span class="eb-state" id="editState">编辑中</span>
+      <span class="eb-sep"></span>
+      <span class="eb-pos" id="editPos">第 1 行，第 1 列</span>
+      <span class="eb-hint">修改会自动暂存为草稿；Ctrl+S 保存到文件，未点保存直接关闭也不会丢失</span>
+    </div>
+    <div class="eb-right">
+      <button id="btnEditSaveAs" class="eb-btn" title="另存为新文件">另存为</button>
+      <button id="btnEditDiscard" class="eb-btn hidden" title="放弃草稿，恢复为磁盘上的原始内容">放弃草稿</button>
+      <span class="eb-sep"></span>
+      <span class="eb-replace-label">替换为</span>
+      <input id="replaceInput" type="text" spellcheck="false" autocomplete="off" placeholder="输入替换内容">
+      <button id="btnReplaceAll" class="eb-btn" title="按当前搜索关键词与选项批量替换全文，替换后需保存">全部替换</button>
+    </div>
+  </div>
+
   <!-- ======================= 主区域 ======================= -->
   <main id="main">
     <section id="workspace">
@@ -100,16 +126,23 @@
         <div class="viewer-corner"></div>
       </div>
 
+      <!-- 纯文本编辑器（编辑模式） -->
+      <div id="editor" class="editor hidden">
+        <div class="editor-gutter" id="editorGutter"></div>
+        <textarea id="editorArea" class="editor-area" spellcheck="false" wrap="off" autocomplete="off" autocapitalize="off" aria-label="文本编辑器"></textarea>
+      </div>
+
       <!-- 欢迎页 -->
       <section id="welcome" class="welcome">
         <div class="welcome-inner">
           <div class="hero">
             <div class="hero-left">
-              <div class="eyebrow"><span class="pulse-dot"></span>WINDOWS 桌面端 · 本地只读 · 文件零上传</div>
+              <div class="eyebrow"><span class="pulse-dot"></span>WINDOWS 桌面端 · 本地处理 · 文件零上传 · 手动保存</div>
               <h1>打开 GB 级大文件，<br><span class="grad">像打开小文件一样快。</span></h1>
-              <p class="hero-desc">稀疏行索引 + 可见区域按需解码 + 独立线程分块检索：512 MB 中文日志索引约 0.2 秒、搜索约 0.3 秒。自动识别 JSON、XML、HTML、CSV、日志与未知格式——JSON 自动格式化，XML 标签排版，未知或超长行自动分行，中文编码不乱码。</p>
+              <p class="hero-desc">稀疏行索引 + 可见区域按需解码 + 独立线程分块检索：512 MB 中文日志索引约 0.2 秒、搜索约 0.3 秒。默认原文视图，按需一键格式化 / 自动分行并高亮显示；支持直接编辑、手动保存、未保存草稿自动恢复、新建空白文档与批量替换，中文编码不乱码。</p>
               <div class="hero-cta">
                 <button id="btnWelcomeOpen" class="cta-primary"><span data-icon="folder" data-size="18"></span>打开文件<span class="kbd-inline">Ctrl O</span></button>
+                <button id="btnWelcomeNew" class="cta-ghost"><span data-icon="filePlus" data-size="16"></span>新建空白文本<span class="kbd-inline">Ctrl N</span></button>
                 <button id="btnWelcomeHelp" class="cta-ghost"><span data-icon="help" data-size="16"></span>快捷键</button>
               </div>
               <div class="hero-stats">
@@ -133,7 +166,7 @@
                 <div class="drop-glow"></div>
                 <div class="drop-icon"><span data-icon="uploadCloud" data-size="34"></span></div>
                 <div class="drop-title">拖入文件，即刻打开</div>
-                <div class="drop-sub">支持拖入多个文件；自动判断格式，未知格式也会自动分行</div>
+                <div class="drop-sub">支持拖入多个文件；默认原文查看，按需格式化 / 自动分行；可直接编辑并保存</div>
                 <div class="fmt-chips"><span>JSON</span><span>JSONL</span><span>XML</span><span>HTML</span><span>CSV</span><span>TSV</span><span>YAML</span><span>INI</span><span>MD</span><span>SQL</span><span>LOG</span><span>代码</span><span>任意文本</span></div>
                 <div class="drop-divider"></div>
                 <div class="how-list">
@@ -147,7 +180,7 @@
                   </div>
                   <div class="how-item">
                     <span class="how-ico"><span data-icon="braces" data-size="15"></span></span>
-                    <div><b>格式自动识别 · 自动排版</b><span>JSON 自动格式化并生成结构树；XML/HTML 标签排版；未知格式与超长行自动分行</span></div>
+                    <div><b>格式识别 · 按需格式化高亮</b><span>JSON 一键格式化并生成结构树；XML/HTML 标签排版；各类格式排版后均有语法高亮</span></div>
                   </div>
                 </div>
               </div>
@@ -194,7 +227,7 @@
   <footer id="statusbar">
     <div class="sb-left" id="statusLeft">
       <span class="sb-item">就绪</span>
-      <span class="sb-item muted">只读模式 · 不会修改原文件</span>
+      <span class="sb-item muted">本地处理 · 手动保存 · 文件仅在本机读写</span>
     </div>
     <div class="sb-right">
       <button id="btnReveal" class="sb-btn" title="在资源管理器中显示"><span data-icon="external" data-size="13"></span><span>所在位置</span></button>
@@ -238,6 +271,9 @@
         <div class="help-col">
           <div class="help-group-title">文件与标签</div>
           <div class="help-row"><span>打开文件</span><kbd>Ctrl</kbd><kbd>O</kbd></div>
+          <div class="help-row"><span>新建空白文本</span><kbd>Ctrl</kbd><kbd>N</kbd></div>
+          <div class="help-row"><span>编辑 / 完成编辑</span><kbd>Ctrl</kbd><kbd>E</kbd></div>
+          <div class="help-row"><span>保存（手动写入文件）</span><kbd>Ctrl</kbd><kbd>S</kbd></div>
           <div class="help-row"><span>关闭当前标签</span><kbd>Ctrl</kbd><kbd>W</kbd></div>
           <div class="help-row"><span>切换标签</span><kbd>Ctrl</kbd><kbd>Tab</kbd></div>
           <div class="help-row"><span>回到首页（保留页签）</span><span class="help-desc">点击左上角「迅阅」</span></div>
@@ -248,6 +284,8 @@
           <div class="help-row"><span>上一个命中</span><kbd>Shift</kbd><kbd>Enter</kbd></div>
           <div class="help-row"><span>下一个 / 上一个命中</span><kbd>F3</kbd><span class="help-or">/</span><kbd>Shift</kbd><kbd>F3</kbd></div>
           <div class="help-row"><span>正则搜索</span><span class="help-desc">点击搜索框中的 <b>.*</b> 按钮</span></div>
+          <div class="help-row"><span>编辑 / 保存 / 新建</span><span class="help-desc"><b>Ctrl+E</b> 进入编辑，<b>Ctrl+S</b> 保存，<b>Ctrl+N</b> 新建空白文本</span></div>
+          <div class="help-row"><span>查找批量替换</span><span class="help-desc">编辑模式下在编辑栏输入替换内容，点击「全部替换」</span></div>
         </div>
         <div class="help-col">
           <div class="help-group-title">浏览</div>
@@ -263,7 +301,7 @@
           <div class="help-row"><span>聚焦文本区</span><kbd>Esc</kbd></div>
         </div>
       </div>
-      <div class="help-tip"><span data-icon="info" data-size="15"></span>提示：超长行（如压缩后的单行 JSON）在原文视图中仅显示前 12 KB；通过搜索定位到行内目标时，会自动展示命中附近的上下文。</div>
+      <div class="help-tip"><span data-icon="info" data-size="15"></span>提示：超长行（如压缩后的单行 JSON）在原文视图中仅显示前 12 KB；通过搜索定位到行内目标时，会自动展示命中附近的上下文。默认不自动格式化，点击工具栏「格式化 / 自动分行」生成带语法高亮的派生视图；编辑未保存的内容会自动暂存，下次打开同一文件仍可看到，点击「保存」才写回原文件。</div>
     </div>
   </div>
 

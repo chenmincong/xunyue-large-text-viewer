@@ -45,13 +45,18 @@ fs.rmSync(UD, { recursive: true, force: true });
   console.log('打包版搜索成功：', (await page.textContent('#searchPanel [data-el="title"]')).trim(), '·', (await page.textContent('#searchPanel [data-el="sub"]')).trim());
   await page.screenshot({ path: path.join(ROOT, 'screenshots', 'packaged-02-search.png') });
 
-  // JSON
+  // JSON：默认原文视图，点击格式化后才高亮与建树
   await sendOpen(path.join(DATA, 'assets-demo.json'));
-  await page.waitForFunction(() => (document.querySelector('#tabstrip .tab.active')?.textContent || '').includes('assets-demo.json') && !!document.querySelector('#viewerRows .tok-key') && document.querySelectorAll('.tree-row').length > 3, null, { timeout: 60000 });
+  await page.waitForFunction(() => (document.querySelector('#tabstrip .tab.active')?.textContent || '').includes('assets-demo.json') && (document.querySelector('#statusLeft')?.textContent || '').includes('格式 JSON') && !!document.querySelector('#viewerRows .vrow'), null, { timeout: 30000 });
+  await sleep(400);
+  assert.ok((await page.textContent('#statusLeft')).includes('原文只读'), '默认应为原文视图');
+  assert.strictEqual(await page.locator('#viewerRows .tok-key').count(), 0);
+  await page.click('#btnViewPretty');
+  await page.waitForFunction(() => !!document.querySelector('#viewerRows .tok-key') && document.querySelectorAll('.tree-row').length > 3, null, { timeout: 60000 });
   await sleep(500);
   assert.ok((await page.textContent('#statusLeft')).includes('格式化只读副本'));
   assert.ok((await page.textContent('#jsonPanel [data-el="summary"]')).includes('3 项'));
-  console.log('打包版 JSON 格式化与结构树成功。');
+  console.log('打包版 JSON 按需格式化与结构树成功。');
   await page.screenshot({ path: path.join(ROOT, 'screenshots', 'packaged-03-json.png') });
 
   // GBK 中文

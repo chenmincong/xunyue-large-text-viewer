@@ -94,6 +94,433 @@
     return tokens;
   }
 
+
+  const KEYWORDS = new Set((
+    'abstract async await break case catch class const continue debugger default delete do else enum export extends ' +
+    'false finally for from function get if implements import in instanceof interface let new null of package private ' +
+    'protected public return set static super switch this throw true try typeof undefined var void while with yield ' +
+    'def elif except lambda nonlocal pass raise global assert and or not is None True False self ' +
+    'struct fn impl mut match trait use crate mod pub type where unsafe loop ' +
+    'func defer go chan map range select ' +
+    'string int float double char bool boolean long short byte decimal dynamic ' +
+    'echo fi esac function local'
+  ).split(/\s+/));
+
+  const SQL_KEYWORDS = new Set((
+    'select from where join inner left right outer full on group by order having limit offset insert into values update set ' +
+    'delete create table alter drop index view as and or not null is in like between exists distinct union all case when then else end ' +
+    'primary key foreign references default unique check constraint int integer bigint smallint varchar char text date datetime ' +
+    'timestamp decimal numeric float double boolean count sum avg min max asc desc if begin commit rollback transaction truncate ' +
+    'replace procedure trigger function returns return declare'
+  ).split(/\s+/));
+
+  function pushTok(tokens, start, end, cls) {
+    if (end > start) tokens.push({ start, end, cls });
+  }
+
+  // ---------------- XML / HTML ----------------
+  function parseXmlTag(text, start, end, tokens) {
+    pushTok(tokens, start, start + 1, 'tok-punc');
+    let i = start + 1;
+    if (i < end && (text[i] === '/' || text[i] === '!' || text[i] === '?')) {
+      pushTok(tokens, i, i + 1, 'tok-punc');
+      i++;
+    }
+    let j = i;
+    while (j < end && /[\w:.\-]/.test(text[j])) j++;
+    if (j > i) { pushTok(tokens, i, j, 'tok-tag'); i = j; }
+    while (i < end) {
+      const ch = text[i];
+      if (ch === '>') { pushTok(tokens, i, i + 1, 'tok-punc'); i++; continue; }
+      if (ch === '/' && text[i + 1] === '>') { pushTok(tokens, i, i + 2, 'tok-punc'); i += 2; continue; }
+      if (/\s/.test(ch)) { i++; continue; }
+      if (ch === '=') { pushTok(tokens, i, i + 1, 'tok-punc'); i++; continue; }
+      if (ch === '"' || ch === "'") {
+        const q = ch;
+        let k = i + 1;
+        while (k < end && text[k] !== q) k++;
+        const e = Math.min(end, k + 1);
+        pushTok(tokens, i, e, 'tok-str');
+        i = e;
+        continue;
+      }
+      if (/[\w:.\-]/.test(ch)) {
+        let k = i;
+        while (k < end && /[\w:.\-]/.test(text[k])) k++;
+        pushTok(tokens, i, k, 'tok-attr');
+        i = k;
+        continue;
+      }
+      i++;
+    }
+  }
+
+  function tokenizeXmlLine(text) {
+    const tokens = [];
+    const n = text.length;
+    let i = 0;
+    while (i < n) {
+      const lt = text.indexOf('<', i);
+      if (lt < 0) break;
+      if (text.startsWith('<!--', lt)) {
+        const end = text.indexOf('-->', lt + 4);
+        const e = end < 0 ? n : end + 3;
+        pushTok(tokens, lt, e, 'tok-comment');
+        i = e;
+        continue;
+      }
+      if (text.startsWith('<![CDATA[', lt)) {
+        const end = text.indexOf(']]>', lt + 9);
+        const e = end < 0 ? n : end + 3;
+        pushTok(tokens, lt, e, 'tok-str');
+        i = e;
+        continue;
+      }
+      const gt = text.indexOf('>', lt + 1);
+      if (gt < 0) {
+        parseXmlTag(text, lt, n, tokens);
+        break;
+      }
+      parseXmlTag(text, lt, gt + 1, tokens);
+      i = gt + 1;
+    }
+    return tokens;
+  }
+
+  // ---------------- 代码（JS/TS/Python/Java/C/C++/Go/Rust/CSS/Shell 等） ----------------
+  function tokenizeCodeLine(text) {
+    const tokens = [];
+    const n = text.length;
+    let i = 0;
+    while (i < n) {
+      const c = text[i];
+      if (c === '/' && text[i + 1] === '/') { pushTok(tokens, i, n, 'tok-comment'); break; }
+      if (c === '/' && text[i + 1] === '*') {
+        const end = text.indexOf('*/', i + 2);
+        const e = end < 0 ? n : end + 2;
+        pushTok(tokens, i, e, 'tok-comment');
+        i = e;
+        continue;
+      }
+      if (c === '#' && !/^#[0-9a-fA-F]{3,8}\b/.test(text.slice(i))) {
+        const prev = i > 0 ? text[i - 1] : '';
+        if (i === 0 || prev === ' ' || prev === '\t') { pushTok(tokens, i, n, 'tok-comment'); break; }
+      }
+      if (c === '#' && /^#[0-9a-fA-F]{3,8}\b/.test(text.slice(i))) {
+        const m = /^#[0-9a-fA-F]{3,8}\b/.exec(text.slice(i));
+        pushTok(tokens, i, i + m[0].length, 'tok-num');
+        i += m[0].length;
+        continue;
+      }
+      if (c === '"' || c === "'" || c === '`') {
+        const q = c;
+        let j = i + 1;
+        while (j < n) {
+          if (text[j] === '\\') { j += 2; continue; }
+          if (text[j] === q) { j++; break; }
+          j++;
+        }
+        const e = Math.min(j, n);
+        pushTok(tokens, i, e, 'tok-str');
+        i = e;
+        continue;
+      }
+      if (/[0-9]/.test(c) && !/[\w$]/.test(i > 0 ? text[i - 1] : '')) {
+        let j = i + 1;
+        while (j < n && /[0-9a-fA-FxXoObB._n]/.test(text[j])) j++;
+        pushTok(tokens, i, j, 'tok-num');
+        i = j;
+        continue;
+      }
+      if (/[A-Za-z_$@]/.test(c)) {
+        let j = i + 1;
+        while (j < n && /[\w$]/.test(text[j])) j++;
+        const w = text.slice(i, j);
+        if (KEYWORDS.has(w)) pushTok(tokens, i, j, 'tok-kw');
+        else if (/^[A-Z]/.test(w) && w.length > 1) pushTok(tokens, i, j, 'tok-type');
+        i = j;
+        continue;
+      }
+      if (/[{}()\[\];,.]/.test(c)) { pushTok(tokens, i, i + 1, 'tok-punc'); i++; continue; }
+      if (/[=+\-*/%<>!&|^~?:]/.test(c)) {
+        let j = i + 1;
+        while (j < n && /[=+\-*/%<>!&|^~?:]/.test(text[j])) j++;
+        pushTok(tokens, i, j, 'tok-op');
+        i = j;
+        continue;
+      }
+      i++;
+    }
+    return tokens;
+  }
+
+  // ---------------- YAML ----------------
+  function tokenizeYamlLine(text) {
+    const tokens = [];
+    const n = text.length;
+    let i = 0;
+    // 键名（行首缩进后的 key: 或 "- key:"）
+    let pos = 0;
+    while (pos < n && text[pos] === ' ') pos++;
+    if (text[pos] === '-' && (pos + 1 >= n || text[pos + 1] === ' ')) {
+      pushTok(tokens, pos, pos + 1, 'tok-punc');
+      pos++;
+      while (pos < n && text[pos] === ' ') pos++;
+    }
+    const rest = text.slice(pos);
+    const km = /^([^#:\s][^:#]*?)(\s*:)(?=\s|$)/.exec(rest);
+    if (km) {
+      const keyStart = pos;
+      const keyEnd = pos + km[1].length;
+      pushTok(tokens, keyStart, keyEnd, 'tok-key');
+      const colonStart = keyEnd + (km[2].length - km[2].trimStart().length);
+      pushTok(tokens, colonStart, colonStart + 1, 'tok-punc');
+      i = pos + km[0].length;
+    }
+    while (i < n) {
+      const c = text[i];
+      if (c === ' ' || c === '\t') { i++; continue; }
+      if (c === '#' && (i === 0 || /\s/.test(text[i - 1]))) { pushTok(tokens, i, n, 'tok-comment'); break; }
+      if (c === '"' || c === "'") {
+        const q = c;
+        let j = i + 1;
+        while (j < n) {
+          if (text[j] === '\\') { j += 2; continue; }
+          if (text[j] === q) { j++; break; }
+          j++;
+        }
+        const e = Math.min(j, n);
+        pushTok(tokens, i, e, 'tok-str');
+        i = e;
+        continue;
+      }
+      const dm = /^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2})?)?/.exec(text.slice(i));
+      if (dm) { pushTok(tokens, i, i + dm[0].length, 'tok-date'); i += dm[0].length; continue; }
+      if (/[0-9]/.test(c) && (i === 0 || /[\s://[,-]/.test(text[i - 1]))) {
+        let j = i + 1;
+        while (j < n && /[0-9a-zA-Z._+\-]/.test(text[j])) j++;
+        pushTok(tokens, i, j, 'tok-num');
+        i = j;
+        continue;
+      }
+      if (/[A-Za-z_&*]/.test(c)) {
+        let j = i + 1;
+        while (j < n && /[\w.-]/.test(text[j])) j++;
+        const w = text.slice(i, j);
+        if (/^(true|false|null|yes|no|on|off|~)$/i.test(w)) pushTok(tokens, i, j, 'tok-bool');
+        else if (w[0] === '&' || w[0] === '*') pushTok(tokens, i, j, 'tok-var');
+        i = j;
+        continue;
+      }
+      if (/[\[\]{},:|>-]/.test(c)) { pushTok(tokens, i, i + 1, 'tok-punc'); i++; continue; }
+      i++;
+    }
+    return tokens;
+  }
+
+  // ---------------- INI / TOML / 配置 ----------------
+  function tokenizeIniLine(text) {
+    const tokens = [];
+    const n = text.length;
+    const trimmed = text.trim();
+    if (/^[\[#;]/.test(trimmed)) {
+      if (trimmed[0] === '[') { pushTok(tokens, 0, n, 'tok-head'); return tokens; }
+      pushTok(tokens, 0, n, 'tok-comment');
+      return tokens;
+    }
+    const eq = text.search(/[=:]/);
+    const cm = text.search(/[;#]/);
+    if (cm >= 0 && (eq < 0 || cm < eq)) {
+      pushTok(tokens, 0, cm, 'tok-plain');
+      pushTok(tokens, cm, n, 'tok-comment');
+      return tokens;
+    }
+    let start = 0;
+    if (eq > 0) {
+      let keyEnd = eq;
+      while (keyEnd > 0 && /\s/.test(text[keyEnd - 1])) keyEnd--;
+      pushTok(tokens, 0, keyEnd, 'tok-key');
+      pushTok(tokens, eq, eq + 1, 'tok-punc');
+      start = eq + 1;
+    }
+    let i = start;
+    while (i < n) {
+      const c = text[i];
+      if (c === ' ' || c === '\t') { i++; continue; }
+      if (c === '#' || c === ';') { pushTok(tokens, i, n, 'tok-comment'); break; }
+      if (c === '"' || c === "'") {
+        const q = c;
+        let j = i + 1;
+        while (j < n) { if (text[j] === '\\') { j += 2; continue; } if (text[j] === q) { j++; break; } j++; }
+        const e = Math.min(j, n);
+        pushTok(tokens, i, e, 'tok-str');
+        i = e;
+        continue;
+      }
+      if (/[0-9]/.test(c) || (c === '-' && /[0-9]/.test(text[i + 1] || ''))) {
+        let j = i + 1;
+        while (j < n && /[0-9a-zA-Z._:\-+T]/.test(text[j])) j++;
+        pushTok(tokens, i, j, 'tok-num');
+        i = j;
+        continue;
+      }
+      if (/[A-Za-z]/.test(c)) {
+        let j = i + 1;
+        while (j < n && /[\w-]/.test(text[j])) j++;
+        const w = text.slice(i, j);
+        if (/^(true|false|yes|no|on|off|null)$/i.test(w)) pushTok(tokens, i, j, 'tok-bool');
+        i = j;
+        continue;
+      }
+      if (c === '[' || c === ']' || c === ',' || c === '.') { pushTok(tokens, i, i + 1, 'tok-punc'); i++; continue; }
+      i++;
+    }
+    return tokens;
+  }
+
+  // ---------------- CSV / TSV ----------------
+  function tokenizeCsvLine(text) {
+    const tokens = [];
+    const n = text.length;
+    let i = 0;
+    while (i < n) {
+      const c = text[i];
+      if (c === '"') {
+        let j = i + 1;
+        while (j < n) {
+          if (text[j] === '"') { if (text[j + 1] === '"') { j += 2; continue; } j++; break; }
+          j++;
+        }
+        const e = Math.min(j, n);
+        pushTok(tokens, i, e, 'tok-str');
+        i = e;
+        continue;
+      }
+      if (c === ',' || c === '\t' || c === ';') { pushTok(tokens, i, i + 1, 'tok-punc'); i++; continue; }
+      let j = i;
+      while (j < n && text[j] !== ',' && text[j] !== '\t' && text[j] !== ';' && text[j] !== '"') j++;
+      const val = text.slice(i, j).trim();
+      if (/^-?\d+(?:\.\d+)?%?$/.test(val)) pushTok(tokens, i, j, 'tok-num');
+      else if (val) pushTok(tokens, i, j, 'tok-plain');
+      i = Math.max(j, i + 1);
+    }
+    return tokens;
+  }
+
+  // ---------------- SQL ----------------
+  function tokenizeSqlLine(text) {
+    const tokens = [];
+    const n = text.length;
+    let i = 0;
+    while (i < n) {
+      const c = text[i];
+      if (c === '-' && text[i + 1] === '-') { pushTok(tokens, i, n, 'tok-comment'); break; }
+      if (c === '/' && text[i + 1] === '*') {
+        const end = text.indexOf('*/', i + 2);
+        const e = end < 0 ? n : end + 2;
+        pushTok(tokens, i, e, 'tok-comment');
+        i = e;
+        continue;
+      }
+      if (c === "'") {
+        let j = i + 1;
+        while (j < n) { if (text[j] === "'") { if (text[j + 1] === "'") { j += 2; continue; } j++; break; } j++; }
+        const e = Math.min(j, n);
+        pushTok(tokens, i, e, 'tok-str');
+        i = e;
+        continue;
+      }
+      if (c === '"' || c === '`') {
+        let j = i + 1;
+        while (j < n && text[j] !== c) j++;
+        const e = Math.min(n, j + 1);
+        pushTok(tokens, i, e, 'tok-var');
+        i = e;
+        continue;
+      }
+      if (/[0-9]/.test(c) && !/[\w]/.test(i > 0 ? text[i - 1] : '')) {
+        let j = i + 1;
+        while (j < n && /[\d.]/.test(text[j])) j++;
+        pushTok(tokens, i, j, 'tok-num');
+        i = j;
+        continue;
+      }
+      if (/[A-Za-z_]/.test(c)) {
+        let j = i + 1;
+        while (j < n && /[\w$]/.test(text[j])) j++;
+        const w = text.slice(i, j);
+        if (SQL_KEYWORDS.has(w.toLowerCase())) pushTok(tokens, i, j, 'tok-kw');
+        i = j;
+        continue;
+      }
+      if (/[(),;.]/.test(c)) { pushTok(tokens, i, i + 1, 'tok-punc'); i++; continue; }
+      if (/[=<>!+\-*/]/.test(c)) { pushTok(tokens, i, i + 1, 'tok-op'); i++; continue; }
+      i++;
+    }
+    return tokens;
+  }
+
+  // ---------------- 日志 ----------------
+  function tokenizeLogLine(text) {
+    const tokens = [];
+    const re = /(\d{4}[-/]\d{1,2}[-/]\d{1,2}[ T]\d{1,2}:\d{2}:\d{2}(?:[.,]\d+)?|\d{2}:\d{2}:\d{2}[.,]\d{1,6})|(\b(?:FATAL|ERROR|SEVERE)\b)|(\b(?:WARN|WARNING)\b)|(\bINFO\b)|(\b(?:DEBUG|TRACE)\b)|("[^"]*"|'[^']*')/g;
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      let cls = null;
+      if (m[1]) cls = 'tok-date';
+      else if (m[2]) cls = 'tok-err';
+      else if (m[3]) cls = 'tok-warn';
+      else if (m[4]) cls = 'tok-info';
+      else if (m[5]) cls = 'tok-comment';
+      else if (m[6]) cls = 'tok-str';
+      if (cls) pushTok(tokens, m.index, m.index + m[0].length, cls);
+    }
+    return tokens;
+  }
+
+  // ---------------- Markdown ----------------
+  function tokenizeMarkdownLine(text) {
+    const tokens = [];
+    const n = text.length;
+    if (/^\s*#{1,6}\s/.test(text)) { pushTok(tokens, 0, n, 'tok-head'); return tokens; }
+    if (/^\s*(?:```|~~~)/.test(text)) { pushTok(tokens, 0, n, 'tok-str'); return tokens; }
+    const addMatches = (re, cls) => {
+      const rx = re.global ? re : new RegExp(re.source, re.flags + 'g');
+      let m;
+      while ((m = rx.exec(text)) !== null) {
+        pushTok(tokens, m.index, m.index + m[0].length, cls);
+        if (m[0].length === 0) rx.lastIndex++;
+      }
+    };
+    addMatches(/`[^`]+`/g, 'tok-str');
+    addMatches(/\*\*[^*]+\*\*/g, 'tok-kw');
+    addMatches(/\[[^\]]*\]\([^)]*\)/g, 'tok-tag');
+    addMatches(/^\s*>+.*$/, 'tok-comment');
+    addMatches(/^\s*(?:[-*+]|\d+\.)\s/, 'tok-punc');
+    return tokens;
+  }
+
+  function tokenizeLine(text, mode) {
+    try {
+      switch (mode) {
+        case 'json': return tokenizeJsonLine(text);
+        case 'xml': return tokenizeXmlLine(text);
+        case 'csv': return tokenizeCsvLine(text);
+        case 'yaml': return tokenizeYamlLine(text);
+        case 'ini': return tokenizeIniLine(text);
+        case 'sql': return tokenizeSqlLine(text);
+        case 'log': return tokenizeLogLine(text);
+        case 'md': return tokenizeMarkdownLine(text);
+        case 'code': return tokenizeCodeLine(text);
+        default: return [];
+      }
+    } catch (_) {
+      return [];
+    }
+  }
+
+  XY.tokenizeLine = tokenizeLine;
+
   function composeSegments(text, tokens, ranges) {
     const cuts = [0, text.length];
     for (const t of tokens) { cuts.push(t.start, t.end); }
@@ -142,6 +569,7 @@
       this.activeLine = -1;
       this.focus = null;
       this.syntaxMode = false;
+      this.highlight = null;
       this.fontSize = 13;
       this.lineH = 22;
       this.plain = { query: '', caseSensitive: false, wholeWord: false };
@@ -203,6 +631,7 @@
       this.docId = view.docId;
       this.totalLines = Math.max(1, view.totalLines || 1);
       this.syntaxMode = !!view.syntaxMode;
+      this.highlight = view.highlightMode || (view.syntaxMode ? 'json' : null);
       this.activeLine = view.activeLine != null ? view.activeLine : -1;
       this.focus = view.focus || null;
       this.topLine = clamp(view.topLine || 0, 0, this.maxTop());
@@ -367,7 +796,7 @@
         }
 
         const text = ln.text || '';
-        const tokens = this.syntaxMode ? tokenizeJsonLine(text) : [];
+        const tokens = this.highlight ? tokenizeLine(text, this.highlight) : [];
         const ranges = [];
         const activeRanges = [];
         if (ln.matchStart != null && ln.matchLength > 0 && ln.matchStart < text.length) {

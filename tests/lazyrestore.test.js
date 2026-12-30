@@ -58,15 +58,18 @@ const statusText = async (page) => (await page.textContent('#statusLeft')).repla
   console.log('== 启动：3 个页签，当前为 XML；其余页签保持懒加载 ==');
   let ctx = await launchWithSession({ tabs: [fXml, fGbk, fMd], activeIndex: 0, home: false });
   let page = ctx.page;
-  await check('当前页签自动打开并进入自动分行视图，其余页签为占位（点击打开）', async () => {
-    await page.waitForFunction(() => (document.querySelector('#statusLeft')?.textContent || '').includes('自动分行只读副本'), null, { timeout: 20000 });
+  await check('当前页签自动打开（默认原文视图，不自动格式化），其余页签为占位（点击打开）', async () => {
+    await page.waitForFunction(() => document.querySelectorAll('#viewerRows .vrow').length > 0 && (document.querySelector('#statusLeft')?.textContent || '').includes('格式 XML'), null, { timeout: 20000 });
+    await sleep(page, 300);
+    assert.ok((await statusText(page)).includes('原文只读'));
+    assert.strictEqual(await page.locator('#viewerRows .tok-tag').count(), 0, '默认原文视图不应有语法高亮');
     assert.strictEqual(await page.locator('#tabstrip .tab').count(), 3);
     assert.ok((await activeName(page)).includes('sample-assets.xml'));
     const titles = await page.locator('#tabstrip .tab').evaluateAll((els) => els.map((el) => el.title));
     assert.ok(titles[0].includes('格式：'), titles[0]);
     assert.ok(titles[1].includes('点击打开此文件') && titles[2].includes('点击打开此文件'), JSON.stringify(titles));
     // 当前文件首屏可见
-    await page.waitForFunction(() => document.querySelectorAll('#viewerRows .vrow').length > 3, null, { timeout: 15000 });
+    await page.waitForFunction(() => document.querySelectorAll('#viewerRows .vrow').length > 0, null, { timeout: 15000 });
   });
 
   await check('点击占位页签才加载：GBK 文件正确显示并识别编码', async () => {
@@ -97,7 +100,9 @@ const statusText = async (page) => (await page.textContent('#statusLeft')).repla
   await check('关闭当前页签后自动打开相邻的占位页签', async () => {
     await page.locator('#tabstrip .tab', { hasText: '编码样例-GBK.txt' }).locator('.tab-close').click();
     await page.waitForFunction(() => (document.querySelector('#tabstrip .tab.active')?.textContent || '').includes('sample-assets.xml'), null, { timeout: 20000 });
-    await page.waitForFunction(() => (document.querySelector('#statusLeft')?.textContent || '').includes('自动分行只读副本') && document.querySelectorAll('#viewerRows .vrow').length > 3, null, { timeout: 20000 });
+    await page.waitForFunction(() => (document.querySelector('#statusLeft')?.textContent || '').includes('格式 XML') && document.querySelectorAll('#viewerRows .vrow').length > 0, null, { timeout: 20000 });
+    await sleep(page, 250);
+    assert.ok((await statusText(page)).includes('原文只读'));
     assert.strictEqual(await page.locator('#tabstrip .tab').count(), 1);
   });
   assert.deepStrictEqual(page._errors, []);
@@ -118,7 +123,7 @@ const statusText = async (page) => (await page.textContent('#statusLeft')).repla
     assert.ok((await statusText(page)).includes('已保留 3 个标签页'));
   });
 
-  await check('首页点击 JSON-in-TXT 占位页签：加载并自动格式化', async () => {
+  await check('首页点击 JSON-in-TXT 占位页签：加载为原文视图，按需点击格式化', async () => {
     const fJson = path.join(FILES, 'text-content-json.txt');
     fs.copyFileSync(path.join(DATA, 'text-content-json.txt'), fJson);
     // 关闭当前进程，换成带 JSON 的会话
@@ -126,8 +131,13 @@ const statusText = async (page) => (await page.textContent('#statusLeft')).repla
     ctx = await launchWithSession({ tabs: [fXml, fJson, fMd], activeIndex: -1, home: true });
     page = ctx.page;
     await page.locator('#tabstrip .tab', { hasText: 'text-content-json.txt' }).click();
+    await page.waitForFunction(() => document.querySelectorAll('#viewerRows .vrow').length > 0 && (document.querySelector('#statusLeft')?.textContent || '').includes('格式 JSON'), null, { timeout: 20000 });
+    await sleep(page, 350);
+    assert.ok((await statusText(page)).includes('原文只读'));
+    assert.strictEqual(await page.locator('#viewerRows .tok-key').count(), 0, '默认原文视图不应自动格式化');
+    await page.click('#btnViewPretty');
     await page.waitForFunction(() => !!document.querySelector('#viewerRows .tok-key') && (document.querySelector('#statusLeft')?.textContent || '').includes('格式化只读副本'), null, { timeout: 20000 });
-    await sleep(page, 400);
+    await sleep(page, 350);
     assert.ok((await statusText(page)).includes('格式 JSON'));
     assert.strictEqual(await page.locator('#tabstrip .tab').count(), 3);
   });
@@ -140,7 +150,9 @@ const statusText = async (page) => (await page.textContent('#statusLeft')).repla
   page = ctx.page;
   await check('跳过缺失文件并提示，自动回到最近的可用页签', async () => {
     await page.waitForFunction(() => (document.querySelector('#tabstrip .tab.active')?.textContent || '').includes('sample-assets.xml'), null, { timeout: 20000 });
-    await page.waitForFunction(() => (document.querySelector('#statusLeft')?.textContent || '').includes('自动分行只读副本'), null, { timeout: 20000 });
+    await page.waitForFunction(() => (document.querySelector('#statusLeft')?.textContent || '').includes('格式 XML') && document.querySelectorAll('#viewerRows .vrow').length > 0, null, { timeout: 20000 });
+    await sleep(page, 250);
+    assert.ok((await statusText(page)).includes('原文只读'));
     assert.strictEqual(await page.locator('#tabstrip .tab').count(), 2);
     const toastText = await page.locator('#toasts').textContent();
     assert.ok(toastText.includes('1 个上次打开的文件已不存在'), toastText);

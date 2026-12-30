@@ -1,15 +1,15 @@
 {
   "name": "xunyue-largetext-viewer",
   "productName": "迅阅",
-  "version": "1.2.0",
-  "description": "迅阅 · 大文本与 JSON 查看器 — 为 GB 级文本而生的高性能 Windows 桌面工具",
+  "version": "1.3.0",
+  "description": "迅阅 · 大文本与 JSON 查看器 — 为 GB 级文本而生的高性能 Windows 桌面工具（查看/搜索/格式化/编辑）",
   "main": "src/main/main.js",
   "author": "XunYue",
   "license": "MIT",
   "private": true,
   "scripts": {
     "start": "electron .",
-    "test": "node tests/engine.test.js && node tests/ui.test.js && node tests/session.test.js && node tests/lazyrestore.test.js",
+    "test": "node tests/engine.test.js && node tests/ui.test.js && node tests/session.test.js && node tests/lazyrestore.test.js && node tests/editing.test.js",
     "test:engine": "node tests/engine.test.js",
     "test:ui": "node tests/ui.test.js",
     "perf": "node scripts/perf-test.js",
@@ -20,7 +20,8 @@
     "test:lazy": "node tests/lazyrestore.test.js",
     "portable": "node scripts/build-portable.js",
     "zip": "node scripts/build-zip.js",
-    "bench:startup": "node scripts/startup-bench.js"
+    "bench:startup": "node scripts/startup-bench.js",
+    "test:editing": "node tests/editing.test.js"
   },
   "dependencies": {
     "iconv-lite": "^0.7.0"

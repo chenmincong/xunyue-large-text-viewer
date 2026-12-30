@@ -182,14 +182,24 @@ async function check(name, fn) {
 
   // =====================================================================
   console.log('== JSON 文件 ==');
-  await check('24MB 单行 JSON：自动格式化、语法高亮与结构树', async () => {
-    const t0 = Date.now();
+  await check('24MB 单行 JSON：默认原文视图（不自动格式化），点击格式化后高亮并建树', async () => {
     await sendOpen(path.join(DATA, 'assets-demo.json'));
     await waitActiveTab('assets-demo.json');
+    await page.waitForFunction(() => (document.querySelector('#statusLeft')?.textContent || '').includes('格式 JSON') && !!document.querySelector('#viewerRows .vrow'), null, { timeout: 30000 });
+    await sleep(400);
+    let rawStatus = (await page.textContent('#statusLeft')).replace(/\s+/g, ' ');
+    assert.ok(rawStatus.includes('原文只读') && rawStatus.includes('共 1 行'), rawStatus);
+    assert.strictEqual(await page.locator('#viewerRows .tok-key').count(), 0, '默认原文视图不应有语法高亮');
+    assert.strictEqual(await page.locator('#tree-row, .tree-row').count(), 0);
+    assert.strictEqual((await page.textContent('#btnViewPretty')).trim(), '格式化');
+    assert.ok(await page.locator('#btnViewPretty.active').count() === 0);
+    // 用户按需点击「格式化」
+    const t0 = Date.now();
+    await page.click('#btnViewPretty');
     await page.waitForFunction(() => !!document.querySelector('#viewerRows .tok-key'), null, { timeout: 60000 });
     await page.waitForFunction(() => document.querySelectorAll('.tree-row').length > 3, null, { timeout: 20000 });
     await sleep(500);
-    console.log('       JSON 自动格式化并就绪：' + (Date.now() - t0) + ' ms');
+    console.log('       JSON 按需格式化并就绪：' + (Date.now() - t0) + ' ms');
     const status = (await page.textContent('#statusLeft')).replace(/\s+/g, ' ');
     assert.ok(status.includes('共 1,445,050 行'), status);
     assert.ok(status.includes('格式化只读副本'), status);
@@ -346,12 +356,15 @@ async function check(name, fn) {
   await check('损坏的 JSON：给出精确行列错误并保留原文视图', async () => {
     await sendOpen(path.join(DATA, 'broken.json'));
     await waitActiveTab('broken.json');
+    await page.waitForFunction(() => document.querySelectorAll('#viewerRows .vrow').length >= 3, null, { timeout: 15000 });
+    await sleep(300);
+    const rows = await page.locator('#viewerRows .vrow').allTextContents();
+    assert.ok(rows[0].trim() === '{' && rows.join('').includes('损坏的 JSON 示例'));
+    // 用户点击「格式化」后给出精确行列错误，仍保留原文视图
+    await page.click('#btnViewPretty');
     await page.waitForFunction(() => (document.querySelector('#toasts')?.textContent || '').includes('JSON 解析失败'), null, { timeout: 15000 });
     const toastText = await page.locator('#toasts').textContent();
     assert.ok(toastText.includes('第 3 行') && toastText.includes('第 18 列'), toastText);
-    const rows = await page.locator('#viewerRows .vrow').allTextContents();
-    assert.ok(rows[0].trim() === '{' && rows.join('').includes('损坏的 JSON 示例'));
-    // 打开 JSON 面板查看错误状态
     const jsonActive = await page.locator('#btnJsonTree.active').count();
     if (!jsonActive) await page.click('#btnJsonTree');
     await sleep(350);
@@ -365,6 +378,10 @@ async function check(name, fn) {
   await check('JSONL 文件：自动转为数组视图并支持搜索', async () => {
     await sendOpen(path.join(DATA, 'inspections.jsonl'));
     await waitActiveTab('inspections.jsonl');
+    await page.waitForFunction(() => document.querySelectorAll('#viewerRows .vrow').length >= 2 && (document.querySelector('#statusLeft')?.textContent || '').includes('格式 JSONL'), null, { timeout: 20000 });
+    await sleep(300);
+    assert.strictEqual(await page.locator('#viewerRows .tok-key').count(), 0, '默认原文视图不应自动格式化 JSONL');
+    await page.click('#btnViewPretty');
     await page.waitForFunction(() => (document.querySelector('#tabstrip .tab.active')?.textContent || '').includes('inspections.jsonl') && document.querySelectorAll('.tree-row').length >= 2 && !!document.querySelector('#viewerRows .tok-key'), null, { timeout: 30000 });
     await sleep(450);
     const summary = (await page.textContent('#jsonPanel [data-el="summary"]')).replace(/\s+/g, ' ');
@@ -380,10 +397,7 @@ async function check(name, fn) {
   await check('超长单行 JSON 原文视图：截断提示 + 搜索定位到行内深处', async () => {
     await sendOpen(path.join(DATA, 'long-line.json'));
     await waitActiveTab('long-line.json');
-    await page.waitForFunction(() => (document.querySelector('#tabstrip .tab.active')?.textContent || '').includes('long-line.json') && !!document.querySelector('#viewerRows .tok-key') && document.querySelectorAll('.tree-row').length >= 2, null, { timeout: 30000 });
-    await sleep(300);
-    await page.click('#btnViewRaw');
-    await page.waitForFunction(() => document.querySelectorAll('#viewerRows .vrow').length === 1 && (document.querySelector('#viewerRows .vrow')?.textContent || '').includes('超长行已截断'), null, { timeout: 15000 });
+    await page.waitForFunction(() => (document.querySelector('#tabstrip .tab.active')?.textContent || '').includes('long-line.json') && document.querySelectorAll('#viewerRows .vrow').length === 1 && (document.querySelector('#viewerRows .vrow')?.textContent || '').includes('超长行已截断'), null, { timeout: 20000 });
     await sleep(300);
     await shot('07-longline-raw.png');
     await page.fill('#searchInput', '"行号":11999');
@@ -479,12 +493,19 @@ async function check(name, fn) {
   console.log('== 格式自动识别 / 自动分行 / 首页 ==');
   const statusText = async () => (await page.textContent('#statusLeft')).replace(/\s+/g, ' ').trim();
 
-  await check('XML 自动识别并进入「自动分行」视图，可在排版后的文本中搜索', async () => {
+  await check('XML 默认原文查看，点击「自动分行」后标签排版 + 语法高亮，可搜索', async () => {
     await sendOpen(path.join(DATA, 'sample-assets.xml'));
     await page.waitForFunction(() => (document.querySelector('#tabstrip .tab.active')?.textContent || '').includes('sample-assets.xml'), null, { timeout: 20000 });
-    await page.waitForFunction(() => (document.querySelector('#statusLeft')?.textContent || '').includes('自动分行只读副本') && (document.querySelector('#statusLeft')?.textContent || '').includes('格式 XML'), null, { timeout: 20000 });
+    await page.waitForFunction(() => (document.querySelector('#statusLeft')?.textContent || '').includes('格式 XML') && document.querySelectorAll('#viewerRows .vrow').length > 0, null, { timeout: 20000 });
+    await sleep(400);
+    assert.strictEqual((await page.textContent('#btnViewPretty')).trim(), '自动分行');
+    assert.ok(await page.locator('#btnViewPretty.active').count() === 0);
+    assert.ok((await statusText()).includes('原文只读'));
+    assert.strictEqual(await page.locator('#viewerRows .tok-tag').count(), 0, '默认原文视图不应高亮');
+    // 按需点击「自动分行」
+    await page.click('#btnViewPretty');
+    await page.waitForFunction(() => (document.querySelector('#statusLeft')?.textContent || '').includes('自动分行只读副本'), null, { timeout: 20000 });
     await sleep(450);
-    assert.strictEqual(await page.textContent('#btnViewPretty'), '自动分行');
     assert.ok(await page.locator('#btnViewPretty.active').count() === 1);
     assert.ok((await page.locator('#tabstrip .tab.active .tab-badge').textContent()).includes('自动分行'));
     const rows = (await page.locator('#viewerRows .vrow').allTextContents()).map((s) => s.trim());
@@ -492,6 +513,10 @@ async function check(name, fn) {
     assert.ok(rows.some((r) => r.startsWith('<assetLedger')), rows.slice(0, 5).join(' | '));
     assert.ok(rows.some((r) => r.includes('<asset id="A-001"')), rows.slice(0, 12).join(' | '));
     assert.ok((await statusText()).includes('共 53 行'));
+    // 其它格式格式化后同样有语法高亮
+    assert.ok((await page.locator('#viewerRows .tok-tag').count()) > 5, 'XML 标签应有高亮');
+    assert.ok((await page.locator('#viewerRows .tok-attr').count()) > 3, 'XML 属性应有高亮');
+    assert.ok((await page.locator('#viewerRows .tok-str').count()) > 3, 'XML 属性值应有高亮');
     await shot('15-format-xml.png');
     await page.fill('#searchInput', '维修中');
     await page.press('#searchInput', 'Enter');
@@ -503,7 +528,11 @@ async function check(name, fn) {
 
   await check('未知格式（.dat）自动分行：长行按 160 列折行且内容完整', async () => {
     await sendOpen(path.join(DATA, '未知格式-超长单行.dat'));
-    await page.waitForFunction(() => (document.querySelector('#tabstrip .tab.active')?.textContent || '').includes('未知格式-超长单行') && (document.querySelector('#statusLeft')?.textContent || '').includes('自动分行只读副本'), null, { timeout: 20000 });
+    await page.waitForFunction(() => (document.querySelector('#tabstrip .tab.active')?.textContent || '').includes('未知格式-超长单行') && document.querySelectorAll('#viewerRows .vrow').length >= 1, null, { timeout: 20000 });
+    await sleep(350);
+    assert.ok((await statusText()).includes('原文只读'), '默认应为原文视图');
+    await page.click('#btnViewPretty');
+    await page.waitForFunction(() => (document.querySelector('#statusLeft')?.textContent || '').includes('自动分行只读副本'), null, { timeout: 20000 });
     await sleep(450);
     const st = await statusText();
     assert.ok(st.includes('格式 未知格式') && st.includes('自动分行只读副本'), st);
@@ -517,7 +546,11 @@ async function check(name, fn) {
 
   await check('扩展名为 .txt 但内容为合法 JSON：自动格式化并建树', async () => {
     await sendOpen(path.join(DATA, 'text-content-json.txt'));
-    await page.waitForFunction(() => (document.querySelector('#tabstrip .tab.active')?.textContent || '').includes('text-content-json.txt') && !!document.querySelector('#viewerRows .tok-key') && (document.querySelector('#statusLeft')?.textContent || '').includes('格式化只读副本'), null, { timeout: 20000 });
+    await page.waitForFunction(() => (document.querySelector('#tabstrip .tab.active')?.textContent || '').includes('text-content-json.txt') && (document.querySelector('#statusLeft')?.textContent || '').includes('格式 JSON') && document.querySelectorAll('#viewerRows .vrow').length > 0, null, { timeout: 20000 });
+    await sleep(300);
+    assert.strictEqual(await page.locator('#viewerRows .tok-key').count(), 0, '默认原文视图不应自动格式化');
+    await page.click('#btnViewPretty');
+    await page.waitForFunction(() => !!document.querySelector('#viewerRows .tok-key') && (document.querySelector('#statusLeft')?.textContent || '').includes('格式化只读副本'), null, { timeout: 20000 });
     await page.waitForFunction(() => document.querySelectorAll('.tree-row').length >= 2, null, { timeout: 15000 });
     await sleep(450);
     assert.ok((await statusText()).includes('格式 JSON'));
@@ -544,6 +577,32 @@ async function check(name, fn) {
     await page.click('#btnViewRaw');
     await page.waitForFunction(() => (document.querySelector('#statusLeft')?.textContent || '').includes('原文只读'), null, { timeout: 15000 });
     await sleep(300);
+  });
+
+  await check('其它格式「自动分行」后同样语法高亮（YAML / SQL / 代码 / Markdown / CSV）', async () => {
+    const cases = [
+      ['config.yaml', 'yaml', ['tok-key']],
+      ['report.sql', 'sql', ['tok-kw', 'tok-str']],
+      ['app-sample.js', 'code', ['tok-kw', 'tok-str']],
+      ['notes.md', 'md', ['tok-head']],
+      ['assets-table.csv', 'csv', ['tok-punc', 'tok-plain']]
+    ];
+    for (const [file, mode, expectCls] of cases) {
+      await sendOpen(path.join(DATA, file));
+      await page.waitForFunction((f) => (document.querySelector('#tabstrip .tab.active')?.textContent || '').includes(f), file, { timeout: 20000 });
+      await page.waitForFunction(() => document.querySelectorAll('#viewerRows .vrow').length > 0, null, { timeout: 15000 });
+      await sleep(250);
+      if (await page.locator('#btnViewPretty.active').count() === 0) {
+        await page.click('#btnViewPretty');
+        await page.waitForFunction(() => (document.querySelector('#statusLeft')?.textContent || '').includes('自动分行只读副本'), null, { timeout: 20000 });
+        await sleep(350);
+      }
+      for (const cls of expectCls) {
+        const n = await page.locator('#viewerRows .' + cls).count();
+        assert.ok(n > 0, file + '（模式 ' + mode + '）应有 .' + cls + ' 高亮，实际 ' + n);
+      }
+    }
+    await shot('19-multi-format-highlight.png');
   });
 
   await check('点击左上角「迅阅」回到首页，页签与最近记录保留，点击页签可返回', async () => {
