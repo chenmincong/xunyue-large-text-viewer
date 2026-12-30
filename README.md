@@ -4,6 +4,11 @@
 
 Windows 桌面端 · 本地只读 · 文件零上传 · 中文不乱码 · 自动识别格式并排版
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+📦 **直接下载（GitHub Releases）**：[绿色版 ZIP](https://github.com/chenmincong/xunyue-large-text-viewer/releases/latest)（解开即用，推荐） · [单文件便携版 exe](https://github.com/chenmincong/xunyue-large-text-viewer/releases/latest)  
+源码仓库不含安装包与测试数据；安装包见右侧 **Releases**，源码拉取后按第七节「重新构建」自行构建。
+
 > **v1.2.0 更新（2026-12-30）——启动提速**
 > - **历史页签懒恢复**：启动时只打开上次正在看的那个文件，其余页签先以占位形式立即出现在标签栏，**点击时才读取、建索引**；上次停在首页时直接显示首页、不再打开任何文件。缺文件仍自动跳过并提示。
 > - **启动路径精简**：最近文件/限制信息与页签恢复并行获取；窗口就绪后立即显示，不再等待所有页签处理完。
@@ -19,12 +24,12 @@ Windows 桌面端 · 本地只读 · 文件零上传 · 中文不乱码 · 自�
 
 ## 一、立即使用
 
-`dist/` 目录中有两种可直接运行的 Windows x64 版本，任选其一：
+有两种可直接运行的 Windows x64 版本，任选其一（安装包从 GitHub Releases 下载，或本地构建后位于 `dist/`）：
 
 | 版本 | 文件 | 大小 | 特点 |
 | --- | --- | --- | --- |
-| **绿色版 ZIP（推荐日常使用）** | `dist/XunYue-LargeText-Viewer-1.2.0-win-x64.zip` | 约 127 MB | 解压一次，之后双击 `迅阅.exe` 即可，**启动约 0.3～0.4 秒**，打开大文件最快；解压后约 276 MB |
-| **单文件便携版** | `dist/XunYue-LargeText-Viewer-1.2.0-portable.exe` | 约 127 MB | 只有一个 exe，适合放 U 盘；**首次运行解压到本地缓存约 2 秒（仅一次）**，之后每次启动约 0.4 秒 |
+| **绿色版 ZIP（推荐日常使用）** | `XunYue-LargeText-Viewer-1.2.0-win-x64.zip` | 约 127 MB | 解压一次，之后双击 `迅阅.exe` 即可，**启动约 0.3～0.4 秒**，打开大文件最快；解压后约 276 MB |
+| **单文件便携版** | `XunYue-LargeText-Viewer-1.2.0-portable.exe` | 约 127 MB | 只有一个 exe，适合放 U 盘；**首次运行解压到本地缓存约 2 秒（仅一次）**，之后每次启动约 0.4 秒 |
 
 **绿色版使用步骤**
 
@@ -353,3 +358,12 @@ npm run zip      # 压缩绿色版 ZIP（需先 pack）
 6b5cf88fefef28b4417351898d95b1c2cd93026c3779de262b4d6f1056a6a5f3  XunYue-LargeText-Viewer-1.2.0-portable.exe
 c7d7de742d5b5cb4163e561739cc930c95dbe11e9990000641b1eeab7faa45c3  XunYue-LargeText-Viewer-1.2.0-win-x64.zip
 ```
+
+---
+
+## 十、开源许可
+
+本项目基于 [MIT License](LICENSE) 开源，可自由使用、修改、分发与商用（请保留版权声明）。  
+欢迎提交 Issue 反馈问题或改进建议；如需提交代码，请先开 Issue 讨论后发送 Pull Request。
+
+第三方组件：Electron（MIT）、iconv-lite（MIT）、Electron Builder（MIT）、Playwright（Apache-2.0）、sharp（Apache-2.0）、png-to-ico（MIT）等，其许可证归各自作者所有。
